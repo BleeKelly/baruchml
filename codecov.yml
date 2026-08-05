@@ -1,0 +1,19 @@
+# Coverage is tracked, but there is no fixed percentage gate — that just produces
+# test-shaped padding. What is enforced is a ratchet: coverage may not fall more than
+# 0.5% below the base branch. See CLAUDE.md §4.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 0.5%
+    patch:
+      default:
+        informational: true
+
+comment:
+  layout: "condensed_header, diff, flags, files"
+  require_changes: true
+
+github_checks:
+  annotations: true

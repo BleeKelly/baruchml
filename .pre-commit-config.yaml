@@ -1,0 +1,27 @@
+# A convenience for contributors, not a substitute for CI — every check here also runs in
+# ci.yml, because contributors can and do skip pre-commit. See CLAUDE.md §9.
+#
+#   uv tool install pre-commit
+#   pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.1
+    hooks:
+      # Ruff is the only linter and the only formatter in this repo. Do not add black,
+      # isort, flake8 or pydocstyle alongside it. See CLAUDE.md §2.
+      - id: ruff-check
+        args: [--fix]
+        files: ^python/
+      - id: ruff-format
+        files: ^python/

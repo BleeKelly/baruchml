@@ -1,0 +1,200 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Pre-commit is a convenience for contributors, and contributors skip it — so every hook
+  # it runs has to run here too. See CLAUDE.md §9. Ruff overlaps with the `lint` job on
+  # purpose: this job's contract is "whatever .pre-commit-config.yaml says".
+  hygiene:
+    name: hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: pre-commit
+        run: uvx pre-commit@4.6.1 run --all-files --show-diff-on-failure
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: Install
+        run: uv sync --locked --all-extras --dev
+        working-directory: python
+      - name: ruff check
+        run: uv run ruff check --output-format=github .
+        working-directory: python
+      - name: ruff format --check
+        run: uv run ruff format --check .
+        working-directory: python
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: Install
+        run: uv sync --locked --all-extras --dev
+        working-directory: python
+      # `files` is set in pyproject.toml, so mypy needs no arguments here.
+      - name: mypy
+        run: uv run mypy
+        working-directory: python
+
+  test:
+    name: test (${{ matrix.os }} / py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write # Codecov upload over OIDC — deliberately no token secret
+    strategy:
+      fail-fast: false
+      matrix:
+        # Full version sweep on Linux; one version each on macOS and Windows.
+        # See CLAUDE.md §4 — the matrix is kept cheap on purpose.
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: Install
+        run: uv sync --locked --all-extras --dev
+        working-directory: python
+      # Without this, a misconfigured matrix silently runs the same interpreter six
+      # times and still reports green.
+      - name: Verify interpreter
+        env:
+          EXPECTED_PYTHON: ${{ matrix.python-version }}
+        run: |
+          actual="$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          if [[ "$actual" != "$EXPECTED_PYTHON" ]]; then
+            echo "::error::expected Python $EXPECTED_PYTHON, resolved $actual"
+            exit 1
+          fi
+        working-directory: python
+      - name: pytest
+        env:
+          # `slow` is excluded from PR runs only. Pushes to main run everything, and
+          # nightly.yml runs the full suite on a cron. See CLAUDE.md §4.
+          SKIP_SLOW: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [[ "$SKIP_SLOW" == "true" ]]; then
+            uv run pytest -m "not slow" --cov --cov-report=xml
+          else
+            uv run pytest --cov --cov-report=xml
+          fi
+        working-directory: python
+      - name: Upload coverage
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        with:
+          use_oidc: true
+          files: python/coverage.xml
+          flags: ${{ matrix.os }}-py${{ matrix.python-version }}
+          # Coverage reporting must never be the reason a PR is blocked; the ratchet
+          # itself is enforced by the Codecov status check configured in codecov.yml.
+          fail_ci_if_error: false
+
+  lockfile:
+    name: lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      # Same gate as the `--locked` flag every other job passes to `uv sync`, but as a
+      # standalone check so a stale lockfile reads as a stale lockfile.
+      - name: uv.lock is in sync with pyproject.toml
+        run: uv lock --check
+        working-directory: python
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: uv build
+        run: uv build
+        working-directory: python
+      - name: twine check
+        run: uvx twine check --strict dist/*
+        working-directory: python
+
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: docs/requirements.txt
+      # Mirrors .readthedocs.yaml: the pinned docs requirements plus BaruchAPI itself,
+      # so mkdocstrings can import it. Read the Docs builds independently of Actions —
+      # without this job a docs-breaking PR merges clean.
+      - name: Build the site
+        run: |
+          uv venv --python 3.13   # matches build.tools.python in .readthedocs.yaml
+          uv pip install -r docs/requirements.txt ./python
+          .venv/bin/mkdocs build --strict
+
+  actions:
+    name: actions (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      # Policy lives in .github/zizmor.yml. zizmor discovers the workflows itself; passing
+      # `.github/workflows/` is rejected as an input.
+      - name: zizmor
+        run: uvx zizmor@1.29.0 --format plain .

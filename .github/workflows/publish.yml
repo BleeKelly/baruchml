@@ -1,0 +1,52 @@
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    # Keeps `baruchml-v*` spec releases from publishing to PyPI. Do not remove.
+    if: startsWith(github.event.release.tag_name, 'baruch-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          # No cache on the release path: a poisoned cache entry would end up inside the
+          # artifact that gets uploaded to PyPI.
+          enable-cache: false
+      - name: uv build
+        run: uv build
+        working-directory: python
+      - name: twine check
+        run: uvx twine check --strict dist/*
+        working-directory: python
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: python/dist/
+
+  # Split from `build` on purpose: the build job has no privileged permissions, and this
+  # job — the only one that can touch PyPI — does nothing but download and upload.
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # required for Trusted Publishing (OIDC) — without this, publishing fails
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # Trusted Publishing. There is deliberately no PYPI_API_TOKEN secret in this repo.
+      # Attestations are on by default — leave them on. Never add --skip-existing.
+      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2

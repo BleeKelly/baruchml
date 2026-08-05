@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "timezone": "Etc/UTC",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "labels": ["dependencies"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "packageRules": [
+    {
+      "description": "All GitHub Actions bumps land in one PR, pinned to a commit SHA.",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions",
+      "pinDigests": true,
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Patch-level dev-dependency bumps are batched weekly.",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["dev"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "dev dependencies (patch)",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Read the Docs requirements stay exactly pinned.",
+      "matchFileNames": ["docs/requirements.txt"],
+      "rangeStrategy": "pin",
+      "groupName": "docs dependencies"
+    },
+    {
+      "description": "MkDocs 2.0 removes the plugin system, which breaks mkdocs-material and mkdocstrings. Hold on 1.x until they support it.",
+      "matchPackageNames": ["mkdocs"],
+      "allowedVersions": "<2.0.0"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Keep uvx-pinned tools in workflows up to date (e.g. `uvx zizmor@1.29.0`).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": ["uvx (?<depName>[a-zA-Z0-9._-]+)@(?<currentValue>[0-9][^\\s\"']*)"],
+      "datasourceTemplate": "pypi"
+    }
+  ]
+}
