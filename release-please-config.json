@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "separate-pull-requests": true,
+  "include-component-in-tag": true,
+  "packages": {
+    "python": {
+      "release-type": "python",
+      "package-name": "baruch",
+      "component": "baruch",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["src/baruch/__init__.py"]
+    },
+    "spec": {
+      "release-type": "simple",
+      "package-name": "baruchml",
+      "component": "baruchml",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

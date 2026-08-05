@@ -1,0 +1,11 @@
+# zizmor configuration. Run in CI by the `actions` job in ci.yml.
+#
+# This encodes the pinning rule from CLAUDE.md §5 so it is machine-checked rather than
+# remembered: third-party actions must be pinned to a commit SHA (with a version comment);
+# first-party `actions/*` may use a major tag.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        actions/*: ref-pin
+        "*": hash-pin

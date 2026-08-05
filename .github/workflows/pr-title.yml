@@ -1,0 +1,54 @@
+name: pr-title
+
+# Release Please derives versions from commit messages, and the repo squash-merges, so the
+# PR title *is* the commit message. This is the gate on it. See CLAUDE.md §6.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventional-commit:
+    name: conventional commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title
+        env:
+          # Passed through env, never interpolated into the script body. See CLAUDE.md §8.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          scopes='python|spec|deps'
+          if [[ ! "$PR_TITLE" =~ ^($types)(\(($scopes)\))?!?:\ .+ ]]; then
+            {
+              echo "::error::PR title is not a Conventional Commit: \"$PR_TITLE\""
+              echo "Expected: <type>[(<scope>)][!]: <description>"
+              echo "  type   one of: ${types//|/, }"
+              echo "  scope  optional, one of: ${scopes//|/, }"
+              echo "  !      marks a breaking change (pre-1.0 this bumps the minor)"
+              echo "Examples:"
+              echo "  feat(python): add duckdb backend"
+              echo "  fix(python): correct null ordering in sort"
+              echo "  feat(spec)!: change default null placement in sort"
+              echo "  docs: fix typo in readme"
+              echo "  chore(deps): bump pyarrow"
+            } >&2
+            exit 1
+          fi
+
+          if [[ "$PR_TITLE" == *. ]]; then
+            echo "::error::PR title must not end with a period" >&2
+            exit 1
+          fi
+
+          if (( ${#PR_TITLE} > 72 )); then
+            echo "::warning::PR title is ${#PR_TITLE} characters; 72 or fewer reads better in the changelog"
+          fi
+
+          echo "OK: $PR_TITLE"

@@ -1,0 +1,121 @@
+[project]
+name = "baruch"
+version = "0.1.0"
+description = "BaruchAPI — the reference implementation of the BaruchML specification."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Brandon Kelly" }]
+keywords = ["baruchml", "dataflow", "etl", "markup"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/BleeKelly/baruchml"
+Documentation = "https://baruch.readthedocs.io/"
+Source = "https://github.com/BleeKelly/baruchml"
+Changelog = "https://github.com/BleeKelly/baruchml/blob/main/python/CHANGELOG.md"
+Issues = "https://github.com/BleeKelly/baruchml/issues"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/baruch"]
+
+[tool.hatch.build.targets.sdist]
+# The conformance suite is language-neutral and lives outside `python/`, so it is
+# deliberately not shipped in the sdist.
+include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "hypothesis>=6.165.1",
+    "mypy>=2.3.0",
+    "ruff>=0.16.1",
+    "pyyaml>=6.0.3",      # for loading the language-neutral conformance suite
+    "types-pyyaml>=6.0.12",
+]
+
+# ---------------------------------------------------------------------------
+# Ruff — lint + format. Black, isort, flake8 and pydocstyle are intentionally
+# absent; Ruff replaces all of them. See CLAUDE.md §2.
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",      # pycodestyle
+    "F",           # pyflakes
+    "I",           # isort
+    "N",           # pep8-naming
+    "UP",          # pyupgrade
+    "B",           # bugbear
+    "A",           # builtins shadowing
+    "C4",          # comprehensions
+    "SIM",         # simplify
+    "RET",         # return consistency
+    "PTH",         # use pathlib
+    "ARG",         # unused arguments
+    "PL",          # pylint subset
+    "RUF",         # ruff-specific
+]
+ignore = [
+    "PLR0913",     # too many arguments — common and fine in plan/AST constructors
+    "PLR2004",     # magic values — noisy in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ARG", "PLR2004", "S101"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+# ---------------------------------------------------------------------------
+# mypy — strict. See CLAUDE.md §3.
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+disallow_any_explicit = false
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+
+# ---------------------------------------------------------------------------
+# pytest + coverage. See CLAUDE.md §4.
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "conformance: runs a case from the language-neutral conformance suite",
+    "slow: excluded from the default PR run",
+    "backend(name): requires a specific execution backend",
+]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["src/baruch"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
